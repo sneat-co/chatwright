@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/chatwright/cloud/quota"
+	"github.com/sneat-co/chatwright/quota"
 )
 
 // Handler exposes the recordings surface over a Service.

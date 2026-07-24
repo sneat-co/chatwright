@@ -1,4 +1,4 @@
-module github.com/chatwright/cloud
+module github.com/sneat-co/chatwright
 
 go 1.26
 

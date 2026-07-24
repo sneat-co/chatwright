@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/chatwright/cloud/recordings/dto4recordings"
+	"github.com/sneat-co/chatwright/recordings/dto4recordings"
 )
 
 // ErrRecordingNotFound is returned when a recording does not exist.

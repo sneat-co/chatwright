@@ -16,7 +16,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/chatwright/cloud/plans"
+	"github.com/sneat-co/chatwright/plans"
 )
 
 // UpgradeURL is where every limit_reached response points a user to

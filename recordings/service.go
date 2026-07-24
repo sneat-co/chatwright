@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chatwright/cloud/plans"
-	"github.com/chatwright/cloud/quota"
-	"github.com/chatwright/cloud/recordings/dto4recordings"
+	"github.com/sneat-co/chatwright/plans"
+	"github.com/sneat-co/chatwright/quota"
+	"github.com/sneat-co/chatwright/recordings/dto4recordings"
 	"github.com/strongo/strongoapp/with"
 )
 

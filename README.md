@@ -1,6 +1,6 @@
 # Chatwright Cloud
 
-`github.com/chatwright/cloud` is Chatwright's closed, operated-services
+`github.com/sneat-co/chatwright` is Chatwright's closed, operated-services
 layer — the commercial boundary recorded in
 [decision 0007](https://github.com/chatwright/chatwright/blob/main/spec/decisions/0007-open-local-stack-closed-cloud.md)
 ("Apache-2.0 local stack with optional commercial Cloud services"). Everything

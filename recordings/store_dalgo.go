@@ -8,8 +8,8 @@ import (
 	"github.com/dal-go/dalgo/dal"
 	"github.com/dal-go/record"
 
-	"github.com/chatwright/cloud/recordings/const4recordings"
-	"github.com/chatwright/cloud/recordings/dto4recordings"
+	"github.com/sneat-co/chatwright/recordings/const4recordings"
+	"github.com/sneat-co/chatwright/recordings/dto4recordings"
 )
 
 const spacesCollection = "spaces"

@@ -9,8 +9,8 @@ import (
 	"github.com/dal-go/dalgo/adapters/dalgo2memory"
 	"github.com/dal-go/dalgo/dal"
 
-	"github.com/chatwright/cloud/plans"
-	"github.com/chatwright/cloud/quota"
+	"github.com/sneat-co/chatwright/plans"
+	"github.com/sneat-co/chatwright/quota"
 )
 
 type stubAccess struct {

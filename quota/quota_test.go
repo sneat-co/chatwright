@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/chatwright/cloud/plans"
+	"github.com/sneat-co/chatwright/plans"
 )
 
 type fixedResolver struct {

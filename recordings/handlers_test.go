@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chatwright/cloud/plans"
+	"github.com/sneat-co/chatwright/plans"
 )
 
 type stubIdentity struct {
