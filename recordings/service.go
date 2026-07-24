@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chatwright/cloud/plans"
+	"github.com/chatwright/cloud/quota"
 	"github.com/chatwright/cloud/recordings/dto4recordings"
 	"github.com/strongo/strongoapp/with"
 )
@@ -99,18 +101,34 @@ type PersonalSpaceResolver interface {
 	PersonalSpaceID(ctx context.Context, userID string) (spaceID string, err error)
 }
 
-// Service applies authorization, validation and metadata extraction over a
-// RecordingStore.
+// QuotaGate gates a Cloud-limited feature against a space's plan quota, and
+// builds the {feature, used, limit, plan} metadata block every limited
+// response (success or 402) carries — see this repo's README "Wire
+// contract" section. The quota package's Service implements this; it is
+// accepted here as a narrow interface, mirroring this package's other
+// ambient dependencies (UserIdentity, SpaceAccess, PersonalSpaceResolver).
+type QuotaGate interface {
+	// Check returns nil if currentCount is under feature's limit for
+	// spaceID's plan, or a *quota.LimitError if it is at or over it.
+	Check(ctx context.Context, spaceID string, feature plans.Feature, currentCount int) error
+	// Metadata returns the quota metadata block for feature at
+	// currentCount, for a success-path response.
+	Metadata(ctx context.Context, spaceID string, feature plans.Feature, currentCount int) (quota.Metadata, error)
+}
+
+// Service applies authorization, validation, quota enforcement and metadata
+// extraction over a RecordingStore.
 type Service struct {
 	store    RecordingStore
 	access   SpaceAccess
 	personal PersonalSpaceResolver
+	quota    QuotaGate
 }
 
-// NewService wires a Service over a store, a space-access checker and a
-// personal-space resolver.
-func NewService(store RecordingStore, access SpaceAccess, personal PersonalSpaceResolver) *Service {
-	return &Service{store: store, access: access, personal: personal}
+// NewService wires a Service over a store, a space-access checker, a
+// personal-space resolver and a quota gate.
+func NewService(store RecordingStore, access SpaceAccess, personal PersonalSpaceResolver, quotaGate QuotaGate) *Service {
+	return &Service{store: store, access: access, personal: personal, quota: quotaGate}
 }
 
 // SaveRecording validates bundleJSON and stores it as a new recording in
@@ -132,6 +150,19 @@ func (s *Service) SaveRecording(ctx context.Context, userID string, bundleJSON [
 	spaceID, err := s.personal.PersonalSpaceID(ctx, userID)
 	if err != nil {
 		return Recording{}, fmt.Errorf("resolve personal space: %w", err)
+	}
+
+	// TODO(composed-split): every saved recording counts against
+	// plans.FeatureRecordingsSaved for now, regardless of provenance. Once
+	// saved recordings carry a Composer-produced provenance field, split
+	// Composer output into plans.FeatureRecordingsComposed's own counted
+	// usage — see plans.FeatureRecordingsComposed and README.md.
+	existing, err := s.store.List(ctx, spaceID)
+	if err != nil {
+		return Recording{}, fmt.Errorf("count existing recordings: %w", err)
+	}
+	if err := s.quota.Check(ctx, spaceID, plans.FeatureRecordingsSaved, len(existing)); err != nil {
+		return Recording{}, err
 	}
 
 	dbo := dto4recordings.ChatwrightRecordingDbo{
@@ -178,6 +209,27 @@ func (s *Service) GetRecording(ctx context.Context, spaceID, id, userID string) 
 		return Recording{}, err
 	}
 	return s.store.Get(ctx, spaceID, id)
+}
+
+// RecordingsQuota returns spaceID's current recordings.saved quota
+// metadata: how many recordings are saved right now against the space's
+// plan limit. Called after a successful SaveRecording (so "used" reflects
+// the just-saved recording) and by ListRecordings callers (so a client can
+// render the sell-at-the-limit counter without attempting a save) — see
+// README.md's "Wire contract" section.
+//
+// Callers must already have authorized spaceID (e.g. via ListRecordings or
+// a successful SaveRecording) — this helper performs no membership check
+// of its own.
+//
+// TODO(composed-split): counts every saved recording — see the TODO in
+// SaveRecording.
+func (s *Service) RecordingsQuota(ctx context.Context, spaceID string) (quota.Metadata, error) {
+	existing, err := s.store.List(ctx, spaceID)
+	if err != nil {
+		return quota.Metadata{}, fmt.Errorf("count existing recordings: %w", err)
+	}
+	return s.quota.Metadata(ctx, spaceID, plans.FeatureRecordingsSaved, len(existing))
 }
 
 func (s *Service) requireMember(ctx context.Context, spaceID, userID string) error {

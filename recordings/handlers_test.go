@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/chatwright/cloud/plans"
 )
 
 type stubIdentity struct {
@@ -166,4 +168,103 @@ func mustMux(t *testing.T, member, authed bool) *http.ServeMux {
 	t.Helper()
 	mux, _ := testMux(member, authed)
 	return mux
+}
+
+func TestHandler_SaveRecording_QuotaMetadataInResponse(t *testing.T) {
+	mux, _ := testMux(true, true)
+	rec := doReq(mux, "POST", "/v0/api4chatwright/save-recording", validBundle, true)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Quota struct {
+			Feature string `json:"feature"`
+			Used    int    `json:"used"`
+			Limit   int    `json:"limit"`
+			Plan    string `json:"plan"`
+		} `json:"quota"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	wantLimit, _ := plans.Quota(plans.Free, plans.FeatureRecordingsSaved)
+	if body.Quota.Feature != string(plans.FeatureRecordingsSaved) {
+		t.Fatalf("quota.feature = %q, want %q", body.Quota.Feature, plans.FeatureRecordingsSaved)
+	}
+	if body.Quota.Used != 1 {
+		t.Fatalf("quota.used = %d, want 1", body.Quota.Used)
+	}
+	if body.Quota.Limit != wantLimit {
+		t.Fatalf("quota.limit = %d, want %d", body.Quota.Limit, wantLimit)
+	}
+	if body.Quota.Plan != string(plans.Free) {
+		t.Fatalf("quota.plan = %q, want %q", body.Quota.Plan, plans.Free)
+	}
+}
+
+func TestHandler_ListRecordings_QuotaBlock(t *testing.T) {
+	mux, svc := testMux(true, true)
+	if _, err := svc.SaveRecording(context.Background(), "u1", []byte(validBundle)); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	rec := doReq(mux, "GET", "/v0/api4chatwright/list-recordings?spaceID=personal-u1", "", true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Quota struct {
+			Used  int `json:"used"`
+			Limit int `json:"limit"`
+		} `json:"quota"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	wantLimit, _ := plans.Quota(plans.Free, plans.FeatureRecordingsSaved)
+	if body.Quota.Used != 1 {
+		t.Fatalf("quota.used = %d, want 1", body.Quota.Used)
+	}
+	if body.Quota.Limit != wantLimit {
+		t.Fatalf("quota.limit = %d, want %d", body.Quota.Limit, wantLimit)
+	}
+}
+
+// TestHandler_SaveRecording_AtLimit_402WireShape asserts the exact wire
+// contract this repo's README documents for a limit_reached response.
+func TestHandler_SaveRecording_AtLimit_402WireShape(t *testing.T) {
+	const path = "/v0/api4chatwright/save-recording"
+	mux, _ := testMux(true, true)
+
+	freeLimit, _ := plans.Quota(plans.Free, plans.FeatureRecordingsSaved)
+	for i := 0; i < freeLimit; i++ {
+		if rec := doReq(mux, "POST", path, validBundle, true); rec.Code != http.StatusCreated {
+			t.Fatalf("seed save %d: expected 201, got %d: %s", i, rec.Code, rec.Body)
+		}
+	}
+
+	rec := doReq(mux, "POST", path, validBundle, true)
+	if rec.Code != http.StatusPaymentRequired {
+		t.Fatalf("expected 402, got %d: %s", rec.Code, rec.Body)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	want := map[string]any{
+		"code":       "limit_reached",
+		"feature":    string(plans.FeatureRecordingsSaved),
+		"used":       float64(freeLimit),
+		"limit":      float64(freeLimit),
+		"plan":       string(plans.Free),
+		"upgradeUrl": "https://chatwright.dev/pricing",
+	}
+	if len(body) != len(want) {
+		t.Fatalf("wire shape has %d fields, want %d: %v", len(body), len(want), body)
+	}
+	for k, wantV := range want {
+		if gotV := body[k]; gotV != wantV {
+			t.Fatalf("body[%q] = %v (%T), want %v (%T)", k, gotV, gotV, wantV, wantV)
+		}
+	}
 }

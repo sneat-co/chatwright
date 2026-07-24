@@ -8,6 +8,9 @@ import (
 
 	"github.com/dal-go/dalgo/adapters/dalgo2memory"
 	"github.com/dal-go/dalgo/dal"
+
+	"github.com/chatwright/cloud/plans"
+	"github.com/chatwright/cloud/quota"
 )
 
 type stubAccess struct {
@@ -28,6 +31,16 @@ func (s stubPersonalSpace) PersonalSpaceID(context.Context, string) (string, err
 	return s.spaceID, s.err
 }
 
+// stubPlanResolver is a fixed-plan plans.PlanResolver, so recordings' tests
+// stay independent of the plans package's own store-backed resolver tests.
+type stubPlanResolver struct {
+	plan plans.Plan
+}
+
+func (s stubPlanResolver) Plan(context.Context, string) (plans.Plan, error) {
+	return s.plan, nil
+}
+
 // newMemoryDB returns a strict in-memory dalgo database: a transaction cannot
 // read after its first write, mirroring Firestore. Mirrors
 // sneat-go-core/sneatcoretesting.NewMemoryDB without depending on it — this
@@ -36,9 +49,18 @@ func newMemoryDB() dal.DB {
 	return dalgo2memory.NewDB(dalgo2memory.WithNoReadsAfterWritesInTransaction())
 }
 
+// newSvc wires a Service on the Free plan (this package's tests never save
+// enough recordings to approach Free's plans.FeatureRecordingsSaved limit,
+// so existing save/list/get behavior is unaffected by quota enforcement).
+// See newSvcWithPlan for tests that need a different plan.
 func newSvc(member bool) (*Service, RecordingStore) {
+	return newSvcWithPlan(member, plans.Free)
+}
+
+func newSvcWithPlan(member bool, plan plans.Plan) (*Service, RecordingStore) {
 	store := NewDalgoStore(newMemoryDB())
-	return NewService(store, stubAccess{member: member}, stubPersonalSpace{spaceID: "personal-u1"}), store
+	quotaGate := quota.NewService(stubPlanResolver{plan: plan})
+	return NewService(store, stubAccess{member: member}, stubPersonalSpace{spaceID: "personal-u1"}, quotaGate), store
 }
 
 const validBundle = `{"format":"https://chatwright.dev/formats/run-bundle/v1","metadata":{"createdAt":"2026-07-23T00:00:00Z"},"runs":[{"id":"r1","platform":"telegram"}]}`
@@ -159,7 +181,8 @@ func TestService_SaveRecording_ExceedsStorageCap(t *testing.T) {
 
 func TestService_SaveRecording_PersonalSpaceResolveError(t *testing.T) {
 	store := NewDalgoStore(newMemoryDB())
-	svc := NewService(store, stubAccess{member: true}, stubPersonalSpace{err: errors.New("boom")})
+	quotaGate := quota.NewService(stubPlanResolver{plan: plans.Free})
+	svc := NewService(store, stubAccess{member: true}, stubPersonalSpace{err: errors.New("boom")}, quotaGate)
 	_, err := svc.SaveRecording(context.Background(), "u1", []byte(validBundle))
 	if err == nil {
 		t.Fatal("expected an error when personal-space resolution fails")
@@ -228,5 +251,86 @@ func TestService_GetRecording_NonMember(t *testing.T) {
 	_, err := svc.GetRecording(context.Background(), "personal-u1", "any", "u2")
 	if !errors.Is(err, ErrNotSpaceMember) {
 		t.Fatalf("expected ErrNotSpaceMember, got %v", err)
+	}
+}
+
+func TestService_SaveRecording_QuotaMetadata(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newSvc(true)
+
+	if _, err := svc.SaveRecording(ctx, "u1", []byte(validBundle)); err != nil {
+		t.Fatalf("save 1: %v", err)
+	}
+	if _, err := svc.SaveRecording(ctx, "u1", []byte(validBundle)); err != nil {
+		t.Fatalf("save 2: %v", err)
+	}
+
+	meta, err := svc.RecordingsQuota(ctx, "personal-u1")
+	if err != nil {
+		t.Fatalf("quota: %v", err)
+	}
+	if meta.Feature != plans.FeatureRecordingsSaved {
+		t.Fatalf("feature = %q, want %q", meta.Feature, plans.FeatureRecordingsSaved)
+	}
+	if meta.Used != 2 {
+		t.Fatalf("used = %d, want 2", meta.Used)
+	}
+	freeLimit, _ := plans.Quota(plans.Free, plans.FeatureRecordingsSaved)
+	if meta.Limit != freeLimit {
+		t.Fatalf("limit = %d, want %d", meta.Limit, freeLimit)
+	}
+	if meta.Plan != plans.Free {
+		t.Fatalf("plan = %q, want %q", meta.Plan, plans.Free)
+	}
+}
+
+func TestService_SaveRecording_AtLimit_LimitError(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newSvc(true)
+
+	freeLimit, _ := plans.Quota(plans.Free, plans.FeatureRecordingsSaved)
+	for i := 0; i < freeLimit; i++ {
+		if _, err := svc.SaveRecording(ctx, "u1", []byte(validBundle)); err != nil {
+			t.Fatalf("save %d: %v", i, err)
+		}
+	}
+
+	_, err := svc.SaveRecording(ctx, "u1", []byte(validBundle))
+	var limitErr *quota.LimitError
+	if !errors.As(err, &limitErr) {
+		t.Fatalf("expected a *quota.LimitError at the limit, got %v", err)
+	}
+	if limitErr.Feature != plans.FeatureRecordingsSaved {
+		t.Fatalf("feature = %q, want %q", limitErr.Feature, plans.FeatureRecordingsSaved)
+	}
+	if limitErr.Used != freeLimit {
+		t.Fatalf("used = %d, want %d", limitErr.Used, freeLimit)
+	}
+	if limitErr.Limit != freeLimit {
+		t.Fatalf("limit = %d, want %d", limitErr.Limit, freeLimit)
+	}
+	if limitErr.Plan != plans.Free {
+		t.Fatalf("plan = %q, want %q", limitErr.Plan, plans.Free)
+	}
+}
+
+func TestService_SaveRecording_EnterpriseUnlimited(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newSvcWithPlan(true, plans.Enterprise)
+
+	// Well past the Free limit; Enterprise must never be gated.
+	freeLimit, _ := plans.Quota(plans.Free, plans.FeatureRecordingsSaved)
+	for i := 0; i < freeLimit+2; i++ {
+		if _, err := svc.SaveRecording(ctx, "u1", []byte(validBundle)); err != nil {
+			t.Fatalf("save %d: %v", i, err)
+		}
+	}
+
+	meta, err := svc.RecordingsQuota(ctx, "personal-u1")
+	if err != nil {
+		t.Fatalf("quota: %v", err)
+	}
+	if meta.Limit != plans.Unlimited {
+		t.Fatalf("limit = %d, want plans.Unlimited (%d)", meta.Limit, plans.Unlimited)
 	}
 }

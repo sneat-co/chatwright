@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/chatwright/cloud/quota"
 )
 
 // Handler exposes the recordings surface over a Service.
@@ -51,10 +53,17 @@ func (h *Handler) saveRecording(w http.ResponseWriter, r *http.Request) {
 		h.writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	respBody := map[string]any{
 		"spaceID":   rec.SpaceID,
 		"recording": rec.Dbo.Summary(rec.ID),
-	})
+	}
+	// The quota block is informational (sell-at-the-limit counter, see
+	// README.md's "Wire contract" section): its own failure must never mask
+	// a save that already succeeded, so it's included best-effort.
+	if quotaMeta, err := h.svc.RecordingsQuota(r.Context(), rec.SpaceID); err == nil {
+		respBody["quota"] = quotaMeta
+	}
+	writeJSON(w, http.StatusCreated, respBody)
 }
 
 func (h *Handler) listRecordings(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +81,14 @@ func (h *Handler) listRecordings(w http.ResponseWriter, r *http.Request) {
 		h.writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recordings": summaries})
+	respBody := map[string]any{"recordings": summaries}
+	// The quota block lets a client render the sell-at-the-limit counter
+	// without a save attempt (see README.md's "Wire contract" section);
+	// its own failure must not fail an otherwise-successful list.
+	if quotaMeta, err := h.svc.RecordingsQuota(r.Context(), spaceID); err == nil {
+		respBody["quota"] = quotaMeta
+	}
+	writeJSON(w, http.StatusOK, respBody)
 }
 
 func (h *Handler) getRecording(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +130,11 @@ func (h *Handler) requireUser(w http.ResponseWriter, r *http.Request) (string, b
 }
 
 func (h *Handler) writeServiceError(w http.ResponseWriter, err error) {
+	var limitErr *quota.LimitError
+	if errors.As(err, &limitErr) {
+		quota.WriteLimitError(w, limitErr)
+		return
+	}
 	switch {
 	case errors.Is(err, ErrNotSpaceMember):
 		writeError(w, http.StatusForbidden, "forbidden", "you are not a member of this space")
