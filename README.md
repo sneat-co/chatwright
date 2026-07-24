@@ -30,8 +30,8 @@ Billing is **deferred** (chatwright/backstage `strategy/pricing.md`,
 "Proposed plans v1"): a space's plan is **manually provisioned**, not
 purchased. There is no self-serve upgrade flow, no Stripe integration, and
 no pricing/checkout surface in this repo. To move a space onto a paid plan,
-an operator calls `plans.SetPlan(ctx, store, spaceID, plans.Team)` (or
-`Company` / `Business` / `Enterprise`) directly against a `plans.PlanStore`
+an operator calls `plans.SetPlan(ctx, store, spaceID, plans.Pro)` (or `Team`
+/ `Company` / `Business` / `Enterprise`) directly against a `plans.PlanStore`
 wired over the production database — e.g. from a one-off script or a future
 internal admin tool. A space with no plan record defaults to `plans.Free`
 (`plans.NewStoreResolver`).
@@ -40,22 +40,33 @@ Chatwright plans are **bundled with the Sneat.work subscription** — there is
 no separate Chatwright SKU; a space's plan tracks whatever tier its
 Sneat.work subscription is on.
 
+**Published tiers:** Free, Pro, Team and Company are published today;
+Business and Enterprise are defined in `plans.PlanQuotas` but not yet
+published (custom/sales-led only).
+
+**Lifetime rule:** a Team-Lifetime purchase deducts the Team subscription
+cost from any future plan the space moves to. This is a billing-layer
+concern — **documented here only**; this repo has no billing code and does
+not implement it.
+
 ### Plan tiers and quotas
 
 `plans.PlanQuotas` is the **single config block** every quota check reads —
 change a number there and it takes effect everywhere. Current numbers
 (founder-adjustable; see chatwright/backstage `strategy/pricing.md`,
-"Proposed plans v1", final founder decision 2026-07-24):
+"Proposed plans v1", "SETTLED ladder v2", founder-settled 2026-07-24):
 
-| Feature | Free | Team | Company | Business | Enterprise |
-| --- | --- | --- | --- | --- | --- |
-| `recordings.saved` | 10 | 1,000 | 2,000 | 5,000 | Unlimited |
-| `recordings.composed` | 5 | 200 | 500 | 1,000 | Unlimited |
-| `team.members` (per team) | 5 | 10 | 10 | 25 | Unlimited |
-| `team.maxTeams` | 1 | 1 | 10 | 20 | Unlimited |
-| `ai.hostedTurnsMonthly` | 100 | 2,500 | 5,000 | 10,000 | Unlimited |
+| Feature | Free | Pro | Team | Company | Business | Enterprise |
+| --- | --- | --- | --- | --- | --- | --- |
+| `recordings.saved` | 10 | 200 | 1,000 | 2,000 | 5,000 | Unlimited |
+| `recordings.composed` | 5 | 50 | 200 | 500 | 1,000 | Unlimited |
+| `team.members` (per team) | 5 | 5 | 10 | 10 | 25 | Unlimited |
+| `team.maxTeams` | 1 | 1 | 1 | 10 | 20 | Unlimited |
+| `ai.hostedTurnsMonthly` | 100 | 1,000 | 2,500 | 5,000 | 10,000 | Unlimited |
 
-`plans.Unlimited` (`-1`) is the sentinel for "no cap".
+`plans.Unlimited` (`-1`) is the sentinel for "no cap". Pro has Free's exact
+team structure (1 team, 5 members) — it raises usage quotas only, it is not
+a bigger team.
 
 Hosted AI turns are a **per-tier monthly allowance**; purchasable AI-credit
 top-ups beyond that allowance are a planned addition — the credits model

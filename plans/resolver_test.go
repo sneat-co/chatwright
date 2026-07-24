@@ -44,6 +44,24 @@ func TestStoreResolver_OverrideAfterSetPlan(t *testing.T) {
 	}
 }
 
+func TestStoreResolver_OverrideToPro(t *testing.T) {
+	ctx := context.Background()
+	store := NewDalgoStore(newMemoryDB())
+	resolver := NewStoreResolver(store)
+
+	if err := SetPlan(ctx, store, "space1", Pro); err != nil {
+		t.Fatalf("SetPlan: %v", err)
+	}
+
+	plan, err := resolver.Plan(ctx, "space1")
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if plan != Pro {
+		t.Fatalf("plan = %q, want %q", plan, Pro)
+	}
+}
+
 func TestStoreResolver_OverrideIsPerSpace(t *testing.T) {
 	ctx := context.Background()
 	store := NewDalgoStore(newMemoryDB())
@@ -93,7 +111,7 @@ func TestStoreResolver_SetPlanTwice_LastWriteWins(t *testing.T) {
 
 func TestSetPlan_RejectsInvalidPlan(t *testing.T) {
 	store := NewDalgoStore(newMemoryDB())
-	err := SetPlan(context.Background(), store, "space1", Plan("pro"))
+	err := SetPlan(context.Background(), store, "space1", Plan("bogus"))
 	if err == nil {
 		t.Fatal("expected an error for an invalid plan id")
 	}

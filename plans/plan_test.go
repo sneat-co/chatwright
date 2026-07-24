@@ -2,16 +2,13 @@ package plans
 
 import "testing"
 
-var allPlans = []Plan{Free, Team, Company, Business, Enterprise}
+var allPlans = []Plan{Free, Pro, Team, Company, Business, Enterprise}
 
 func TestPlan_Valid(t *testing.T) {
 	for _, p := range allPlans {
 		if !p.Valid() {
 			t.Errorf("%q should be valid", p)
 		}
-	}
-	if Plan("pro").Valid() {
-		t.Error(`"pro" should not be valid — Team/Company/Business replaced it (see package doc)`)
 	}
 	if Plan("bogus").Valid() {
 		t.Error(`"bogus" should not be valid`)
@@ -46,6 +43,41 @@ func TestQuota_Free(t *testing.T) {
 	for feature, want := range cases {
 		if got, ok := Quota(Free, feature); !ok || got != want {
 			t.Errorf("Quota(Free, %q) = (%d, %v), want (%d, true)", feature, got, ok, want)
+		}
+	}
+}
+
+func TestQuota_Pro(t *testing.T) {
+	cases := map[Feature]int{
+		FeatureRecordingsSaved:      200,
+		FeatureRecordingsComposed:   50,
+		FeatureTeamMembers:          5,
+		FeatureTeamMaxTeams:         1,
+		FeatureAIHostedTurnsMonthly: 1000,
+	}
+	for feature, want := range cases {
+		if got, ok := Quota(Pro, feature); !ok || got != want {
+			t.Errorf("Quota(Pro, %q) = (%d, %v), want (%d, true)", feature, got, ok, want)
+		}
+	}
+}
+
+// TestQuota_Pro_SameStructureAsFree pins the founder rule that Pro is
+// Free's structure (1 team, 5 members) with higher usage quotas — not a
+// bigger team.
+func TestQuota_Pro_SameStructureAsFree(t *testing.T) {
+	for _, feature := range []Feature{FeatureTeamMembers, FeatureTeamMaxTeams} {
+		proVal, _ := Quota(Pro, feature)
+		freeVal, _ := Quota(Free, feature)
+		if proVal != freeVal {
+			t.Errorf("Quota(Pro, %q) = %d, want it to match Free's %d (same team structure)", feature, proVal, freeVal)
+		}
+	}
+	for _, feature := range []Feature{FeatureRecordingsSaved, FeatureRecordingsComposed, FeatureAIHostedTurnsMonthly} {
+		proVal, _ := Quota(Pro, feature)
+		freeVal, _ := Quota(Free, feature)
+		if proVal <= freeVal {
+			t.Errorf("Quota(Pro, %q) = %d, want it higher than Free's %d (usage quota, not structure)", feature, proVal, freeVal)
 		}
 	}
 }

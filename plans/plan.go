@@ -8,18 +8,22 @@
 // as a narrow interface (PlanStore) so it stays host-agnostic, mirroring
 // the recordings package's wiring pattern — see this repo's README.
 //
-// Plan tiers (chatwright/backstage strategy/pricing.md; final founder
-// decision 2026-07-24 — supersedes an earlier "Pro" hypothesis and an
-// interim Free/Team/Business-only amendment):
+// Plan tiers (chatwright/backstage strategy/pricing.md; "SETTLED ladder v2",
+// founder-settled 2026-07-24 — the final ladder, superseding the original
+// "Pro" hypothesis, an interim Free/Team/Business-only amendment, and a
+// second interim Free/Team/Company/Business/Enterprise amendment that
+// dropped Pro):
 //
 //   - Free: 1 team, 5 members/team, bounded Cloud allowance.
+//   - Pro: same 1-team/5-members structure as Free, higher usage quotas.
 //   - Team: 1 team, up to 10 members.
 //   - Company: up to 10 teams, 10 members/team.
 //   - Business: up to 20 teams, 25 members/team.
 //   - Enterprise: custom, unlimited everywhere in this package's config.
 //
 // Chatwright plans are bundled with the Sneat.work subscription (no
-// separate Chatwright SKU) — see this repo's README.
+// separate Chatwright SKU) — see this repo's README, which also records
+// which of these tiers are published today.
 package plans
 
 import "context"
@@ -29,6 +33,7 @@ type Plan string
 
 const (
 	Free       Plan = "free"
+	Pro        Plan = "pro"
 	Team       Plan = "team"
 	Company    Plan = "company"
 	Business   Plan = "business"
@@ -38,7 +43,7 @@ const (
 // Valid reports whether p is one of the plan ids this package defines.
 func (p Plan) Valid() bool {
 	switch p {
-	case Free, Team, Company, Business, Enterprise:
+	case Free, Pro, Team, Company, Business, Enterprise:
 		return true
 	default:
 		return false
@@ -95,9 +100,9 @@ const Unlimited = -1
 //
 // founder-adjustable; single source of truth. Change a number here and
 // every quota check in this repo picks it up. Numbers are the founder's
-// final plan-tier decision (2026-07-24) recorded in chatwright/backstage
-// strategy/pricing.md, "Proposed plans v1" — superseding both the original
-// "Pro" hypothesis and an interim Free/Team/Business-only amendment.
+// settled plan-tier decision ("SETTLED ladder v2", 2026-07-24) recorded in
+// chatwright/backstage strategy/pricing.md, "Proposed plans v1" —
+// superseding the original "Pro" hypothesis and two interim amendments.
 var PlanQuotas = map[Plan]map[Feature]int{
 	Free: {
 		FeatureRecordingsSaved:      10,
@@ -105,6 +110,15 @@ var PlanQuotas = map[Plan]map[Feature]int{
 		FeatureTeamMembers:          5,
 		FeatureTeamMaxTeams:         1,
 		FeatureAIHostedTurnsMonthly: 100,
+	},
+	// Pro has Free's structure (1 team, 5 members/team) with higher usage
+	// quotas — it is not a bigger team, just more Cloud usage headroom.
+	Pro: {
+		FeatureRecordingsSaved:      200,
+		FeatureRecordingsComposed:   50,
+		FeatureTeamMembers:          5,
+		FeatureTeamMaxTeams:         1,
+		FeatureAIHostedTurnsMonthly: 1000,
 	},
 	Team: {
 		FeatureRecordingsSaved:      1000,
