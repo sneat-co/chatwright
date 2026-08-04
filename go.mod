@@ -4,8 +4,8 @@ go 1.26
 
 require (
 	github.com/dal-go/dalgo v0.63.1
-	github.com/dal-go/record v0.1.0
-	github.com/strongo/strongoapp v0.31.48
+	github.com/dal-go/record v0.1.2
+	github.com/strongo/strongoapp v0.31.50
 )
 
 require (
