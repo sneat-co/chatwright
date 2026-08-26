@@ -9,8 +9,13 @@ import (
 	"github.com/dal-go/dalgo/dal"
 )
 
+// newMemoryDB returns a strict in-memory dalgo database emulating Firestore's
+// transaction ordering. We use dalgo2memory.New with an explicit
+// FirestoreProfile rather than sneatcoretesting.NewInMemoryTestDB because
+// chatwright does not, and should not, depend on
+// github.com/sneat-co/sneat-go-core.
 func newMemoryDB() dal.DB {
-	return dalgo2memory.NewDB(dalgo2memory.WithNoReadsAfterWritesInTransaction())
+	return dalgo2memory.New(dalgo2memory.FirestoreProfile(), dalgo2memory.WithNoReadsAfterWritesInTransaction())
 }
 
 func TestStoreResolver_DefaultsToFree(t *testing.T) {

@@ -45,8 +45,12 @@ func (s stubPlanResolver) Plan(context.Context, string) (plans.Plan, error) {
 // read after its first write, mirroring Firestore. Mirrors
 // sneat-go-core/sneatcoretesting.NewMemoryDB without depending on it — this
 // module stays independent of the Sneat-Go host (see package doc).
+//
+// We use dalgo2memory.New with an explicit FirestoreProfile rather than
+// sneatcoretesting.NewInMemoryTestDB because chatwright does not, and should
+// not, depend on github.com/sneat-co/sneat-go-core (see package doc above).
 func newMemoryDB() dal.DB {
-	return dalgo2memory.NewDB(dalgo2memory.WithNoReadsAfterWritesInTransaction())
+	return dalgo2memory.New(dalgo2memory.FirestoreProfile(), dalgo2memory.WithNoReadsAfterWritesInTransaction())
 }
 
 // newSvc wires a Service on the Free plan (this package's tests never save
