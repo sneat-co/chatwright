@@ -1,0 +1,32 @@
+name: Go CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - '**'
+
+jobs:
+
+  strongo_workflow:
+    permissions:
+      contents: write
+    # Pinned to an exact tag, not the moving @v1 tag: @v1 has been retired
+    # because it drifted patch releases behind while still accepting inputs
+    # it did not implement, so a configured input could silently no-op.
+    uses: strongo/cicd/.github/workflows/workflow.yml@v1.14.17
+
+    secrets:
+      gh_token: ${{ secrets.GITHUB_TOKEN }}
+
+    with:
+      # Existing v0.1.0-v0.3.0 tags were cut by hand; auto-tagging on every
+      # merge to main once CI lands would surprise that process.
+      disable-version-bumping: true
+      go_version: '1.27.0'
+      # Measured (go test ./... -coverprofile + go tool cover -func): 90.5%.
+      # Floor set a few points below so the gate doesn't fail on day one from
+      # measurement noise.
+      min_test_coverage_percent: 88
