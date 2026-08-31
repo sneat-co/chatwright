@@ -50,7 +50,7 @@ func (s stubPlanResolver) Plan(context.Context, string) (plans.Plan, error) {
 // sneatcoretesting.NewInMemoryTestDB because chatwright does not, and should
 // not, depend on github.com/sneat-co/sneat-go-core (see package doc above).
 func newMemoryDB() dal.DB {
-	return dalgo2memory.New(dalgo2memory.FirestoreProfile(), dalgo2memory.WithNoReadsAfterWritesInTransaction())
+	return dalgo2memory.New(dalgo2memory.FirestoreProfile())
 }
 
 // newSvc wires a Service on the Free plan (this package's tests never save

@@ -15,7 +15,7 @@ import (
 // chatwright does not, and should not, depend on
 // github.com/sneat-co/sneat-go-core.
 func newMemoryDB() dal.DB {
-	return dalgo2memory.New(dalgo2memory.FirestoreProfile(), dalgo2memory.WithNoReadsAfterWritesInTransaction())
+	return dalgo2memory.New(dalgo2memory.FirestoreProfile())
 }
 
 func TestStoreResolver_DefaultsToFree(t *testing.T) {
