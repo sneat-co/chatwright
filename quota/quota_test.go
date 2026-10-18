@@ -188,3 +188,30 @@ func TestWriteLimitError_HTTP402ExactJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestLimitError_Error(t *testing.T) {
+	limitErr := &LimitError{
+		Feature: plans.FeatureRecordingsSaved,
+		Used:    10,
+		Limit:   10,
+		Plan:    plans.Free,
+	}
+	want := "quota: recordings.saved limit reached for plan free (10/10)"
+	if got := limitErr.Error(); got != want {
+		t.Errorf("limitErr.Error() = %q, want %q", got, want)
+	}
+}
+
+type failingResolver struct{}
+
+func (failingResolver) Plan(_ context.Context, _ string) (plans.Plan, error) {
+	return "", errors.New("resolver error")
+}
+
+func TestService_Metadata_ResolverError(t *testing.T) {
+	svc := NewService(failingResolver{})
+	_, err := svc.Metadata(context.Background(), "space1", plans.FeatureRecordingsSaved, 0)
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+}

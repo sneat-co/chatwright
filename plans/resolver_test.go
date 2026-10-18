@@ -7,6 +7,7 @@ import (
 
 	"github.com/dal-go/dalgo/adapters/dalgo2memory"
 	"github.com/dal-go/dalgo/dal"
+	"github.com/dal-go/record"
 )
 
 // newMemoryDB returns a strict in-memory dalgo database emulating Firestore's
@@ -127,5 +128,120 @@ func TestPlanStore_Get_ErrPlanNotSet(t *testing.T) {
 	_, err := store.Get(context.Background(), "space1")
 	if !errors.Is(err, ErrPlanNotSet) {
 		t.Fatalf("expected ErrPlanNotSet, got %v", err)
+	}
+}
+
+type mockPlanStore struct {
+	get func(ctx context.Context, spaceID string) (Plan, error)
+	set func(ctx context.Context, spaceID string, plan Plan) error
+}
+
+func (m mockPlanStore) Get(ctx context.Context, spaceID string) (Plan, error) {
+	if m.get != nil {
+		return m.get(ctx, spaceID)
+	}
+	return Free, nil
+}
+
+func (m mockPlanStore) Set(ctx context.Context, spaceID string, plan Plan) error {
+	if m.set != nil {
+		return m.set(ctx, spaceID, plan)
+	}
+	return nil
+}
+
+func TestStoreResolver_StoreError(t *testing.T) {
+	dbErr := errors.New("underlying db error")
+	store := mockPlanStore{
+		get: func(ctx context.Context, spaceID string) (Plan, error) {
+			return "", dbErr
+		},
+	}
+	resolver := NewStoreResolver(store)
+	_, err := resolver.Plan(context.Background(), "space1")
+	if !errors.Is(err, dbErr) {
+		t.Fatalf("expected dbErr, got %v", err)
+	}
+}
+
+type customReadTransaction struct {
+	dal.ReadTransaction
+	mockGet func(ctx context.Context, record record.Record) error
+}
+
+func (t customReadTransaction) Get(ctx context.Context, record record.Record) error {
+	if t.mockGet != nil {
+		return t.mockGet(ctx, record)
+	}
+	return t.ReadTransaction.Get(ctx, record)
+}
+
+type customReadwriteTransaction struct {
+	dal.ReadwriteTransaction
+	mockSet func(ctx context.Context, record record.Record) error
+}
+
+func (t customReadwriteTransaction) Set(ctx context.Context, record record.Record) error {
+	if t.mockSet != nil {
+		return t.mockSet(ctx, record)
+	}
+	return t.ReadwriteTransaction.Set(ctx, record)
+}
+
+type customDB struct {
+	dal.DB
+	mockReadonlyTx  func(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error
+	mockReadwriteTx func(ctx context.Context, f dal.RWTxWorker, options ...dal.TransactionOption) error
+}
+
+func (db customDB) RunReadonlyTransaction(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error {
+	if db.mockReadonlyTx != nil {
+		return db.mockReadonlyTx(ctx, f, options...)
+	}
+	return db.DB.RunReadonlyTransaction(ctx, f, options...)
+}
+
+func (db customDB) RunReadwriteTransaction(ctx context.Context, f dal.RWTxWorker, options ...dal.TransactionOption) error {
+	if db.mockReadwriteTx != nil {
+		return db.mockReadwriteTx(ctx, f, options...)
+	}
+	return db.DB.RunReadwriteTransaction(ctx, f, options...)
+}
+
+func TestDalgoStore_Get_UnexpectedError(t *testing.T) {
+	readErr := errors.New("read failed")
+	cdb := customDB{
+		DB: newMemoryDB(),
+		mockReadonlyTx: func(ctx context.Context, f dal.ROTxWorker, options ...dal.TransactionOption) error {
+			return f(ctx, customReadTransaction{
+				mockGet: func(ctx context.Context, record record.Record) error {
+					return readErr
+				},
+			})
+		},
+	}
+	store := NewDalgoStore(cdb)
+	_, err := store.Get(context.Background(), "space1")
+	if !errors.Is(err, readErr) {
+		t.Fatalf("expected readErr, got %v", err)
+	}
+}
+
+func TestDalgoStore_Set_Error(t *testing.T) {
+	writeErr := errors.New("write failed")
+	cdb := customDB{
+		DB: newMemoryDB(),
+		mockReadwriteTx: func(ctx context.Context, f dal.RWTxWorker, options ...dal.TransactionOption) error {
+			return f(ctx, customReadwriteTransaction{
+				mockSet: func(ctx context.Context, record record.Record) error {
+					return writeErr
+				},
+			})
+		},
+	}
+	store := NewDalgoStore(cdb)
+	err := store.Set(context.Background(), "space1", Pro)
+	if !errors.Is(err, writeErr) {
+		t.Fatalf("expected writeErr, got %v", err)
 	}
 }
