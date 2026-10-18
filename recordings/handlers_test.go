@@ -3,6 +3,7 @@ package recordings
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -265,6 +266,68 @@ func TestHandler_SaveRecording_AtLimit_402WireShape(t *testing.T) {
 	for k, wantV := range want {
 		if gotV := body[k]; gotV != wantV {
 			t.Fatalf("body[%q] = %v (%T), want %v (%T)", k, gotV, gotV, wantV, wantV)
+		}
+	}
+}
+
+type errReader struct{}
+
+func (errReader) Read(p []byte) (n int, err error) {
+	return 0, errors.New("read error")
+}
+
+func TestHandler_SaveRecording_BodyReadError(t *testing.T) {
+	mux, _ := testMux(true, true)
+	r := httptest.NewRequest("POST", "/v0/api4chatwright/save-recording", errReader{})
+	r.Header.Set("Authorization", "Bearer tok")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, r)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+}
+
+func TestHandler_Unauthenticated(t *testing.T) {
+	mux, _ := testMux(true, false)
+	recList := doReq(mux, "GET", "/v0/api4chatwright/list-recordings?spaceID=space1", "", false)
+	if recList.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", recList.Code)
+	}
+
+	recGet := doReq(mux, "GET", "/v0/api4chatwright/get-recording?spaceID=space1&id=rec1", "", false)
+	if recGet.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", recGet.Code)
+	}
+}
+
+func TestHandler_GetRecording_MissingParams(t *testing.T) {
+	mux, _ := testMux(true, true)
+	recNoSpace := doReq(mux, "GET", "/v0/api4chatwright/get-recording?id=rec1", "", true)
+	if recNoSpace.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", recNoSpace.Code)
+	}
+
+	recNoID := doReq(mux, "GET", "/v0/api4chatwright/get-recording?spaceID=space1", "", true)
+	if recNoID.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", recNoID.Code)
+	}
+}
+
+func TestHandler_WriteServiceError_AdditionalErrors(t *testing.T) {
+	h := &Handler{}
+	cases := []struct {
+		err      error
+		wantCode int
+	}{
+		{err: ErrRecordingTooLarge, wantCode: http.StatusRequestEntityTooLarge},
+		{err: ErrRecordingExceedsStorage, wantCode: http.StatusRequestEntityTooLarge},
+		{err: errors.New("unexpected error"), wantCode: http.StatusInternalServerError},
+	}
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		h.writeServiceError(rec, tc.err)
+		if rec.Code != tc.wantCode {
+			t.Errorf("writeServiceError(%v) = %d, want %d", tc.err, rec.Code, tc.wantCode)
 		}
 	}
 }

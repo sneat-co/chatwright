@@ -29,4 +29,4 @@ jobs:
       # Measured (go test ./... -coverprofile + go tool cover -func): 90.5%.
       # Floor set a few points below so the gate doesn't fail on day one from
       # measurement noise.
-      min_test_coverage_percent: 88
+      min_test_coverage_percent: 100
