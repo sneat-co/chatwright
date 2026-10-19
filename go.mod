@@ -6,7 +6,7 @@ toolchain go1.27.2
 
 require (
 	github.com/dal-go/dalgo v0.82.1
-	github.com/dal-go/record v0.1.4
+	github.com/dal-go/record v0.1.5
 	github.com/strongo/strongoapp v0.31.68
 )
 
