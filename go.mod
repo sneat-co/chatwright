@@ -7,7 +7,7 @@ toolchain go1.27.2
 require (
 	github.com/dal-go/dalgo v0.82.1
 	github.com/dal-go/record v0.1.5
-	github.com/strongo/strongoapp v0.31.68
+	github.com/strongo/strongoapp v0.31.70
 )
 
 require (
@@ -15,7 +15,7 @@ require (
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/strongo/random v0.0.3 // indirect
-	github.com/strongo/slice v0.3.12 // indirect
-	github.com/strongo/validation v0.0.15 // indirect
+	github.com/strongo/slice v0.3.13 // indirect
+	github.com/strongo/validation v0.0.16 // indirect
 	golang.org/x/sys v0.30.0 // indirect
 )
