@@ -1,7 +1,7 @@
 package quota
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 )
 
@@ -16,5 +16,5 @@ import (
 func WriteLimitError(w http.ResponseWriter, err *LimitError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusPaymentRequired)
-	_ = json.NewEncoder(w).Encode(err.Body())
+	_ = json.MarshalWrite(w, err.Body())
 }

@@ -15,7 +15,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -272,7 +273,7 @@ type bundleEnvelope struct {
 // SaveRecording extracts. It never validates anything else about the
 // document's shape — see this package's doc comment.
 func parseBundleEnvelope(bundleJSON []byte) (bundleEnvelope, error) {
-	if !json.Valid(bundleJSON) {
+	if !jsontext.Value(bundleJSON).IsValid() {
 		return bundleEnvelope{}, fmt.Errorf("%w: not valid JSON", ErrInvalidBundle)
 	}
 	var env bundleEnvelope

@@ -2,7 +2,8 @@ package recordings
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -147,7 +148,7 @@ func TestHandler_GetRecording(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body)
 	}
 	var body struct {
-		Bundle json.RawMessage `json:"bundle"`
+		Bundle jsontext.Value `json:"bundle"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
