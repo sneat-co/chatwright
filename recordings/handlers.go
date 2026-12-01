@@ -1,7 +1,9 @@
 package recordings
 
 import (
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -116,7 +118,7 @@ func (h *Handler) getRecording(w http.ResponseWriter, r *http.Request) {
 		"sizeBytes": rec.Dbo.SizeBytes,
 		"createdAt": rec.Dbo.CreatedAt,
 		"createdBy": rec.Dbo.CreatedBy,
-		"bundle":    json.RawMessage(rec.Dbo.Bundle),
+		"bundle":    jsonv1.RawMessage(rec.Dbo.Bundle),
 	})
 }
 
@@ -161,7 +163,7 @@ func bearerToken(r *http.Request) string {
 func writeJSON(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), body, jsonv1.DefaultOptionsV1())
 }
 
 func writeError(w http.ResponseWriter, code int, errCode, msg string) {
